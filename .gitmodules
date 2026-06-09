@@ -1,0 +1,3 @@
+[submodule "fh_stream"]
+	path = fh_stream
+	url = git@github.com:ischenz/fh_stream.git
