@@ -46,6 +46,7 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 # Add sources to executable
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     fh_bootloader/fh_bootloader.c
+    fh_bl_sd/fh_bl_sd.c
     fh_ringbuff/ringbuff.c
     fh_stream/fh_stream.c
     fh_sw_crc/fh_sw_crc.c
@@ -55,6 +56,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
 # Add include paths
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     fh_bootloader/
+    fh_bl_sd/
     fh_ringbuff/
     fh_stream/
     fh_sw_crc/

@@ -18,6 +18,9 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "dma.h"
+#include "fatfs.h"
+#include "sdio.h"
 #include "usart.h"
 #include "gpio.h"
 
@@ -25,6 +28,7 @@
 /* USER CODE BEGIN Includes */
 #include "ringbuff.h"
 #include "fh_bootloader.h"
+#include "fh_bl_sd.h"
 #include "fh_stream.h"
 #include "fh_sw_crc.h"
 /* USER CODE END Includes */
@@ -58,7 +62,63 @@ void SystemClock_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+// 获取SD卡信息
+// 注意: 本函数需要在f_mount()执行后再调用，因为CubeMX生成的FatFs代码, 会在f_mount()函数内对SD卡进行初始化
+void SDCardInfo(void)
+{
+    FRESULT f_res; 
+    FATFS myFatFs;
+    f_res = f_mount(&myFatFs, "0:", 1);                                   // 在SD卡上挂载文件系统; 参数：文件系统对象、驱动器路径、读写模式(0只读、1读写)
+    HAL_SD_CardInfoTypeDef pCardInfo = {0};                    // SD卡信息结构体
+    uint8_t status = HAL_SD_GetCardState(&hsd);                // SD卡状态标志值
+    if (status == HAL_SD_CARD_TRANSFER)
+    {
+        HAL_SD_GetCardInfo(&hsd, &pCardInfo);                  // 获取 SD 卡的信息
+        printf("\r\n");
+        printf("*** 获取SD卡信息 *** \r\n");
+        printf("卡类型：%d \r\n", pCardInfo.CardType);         // 类型返回：0-SDSC、1-SDHC/SDXC、3-SECURED
+        printf("卡版本：%d \r\n", pCardInfo.CardVersion);      // 版本返回：0-CARD_V1、1-CARD_V2
+        printf("块数量：%d \r\n", pCardInfo.BlockNbr);         // 可用的块数量
+        printf("块大小：%d \r\n", pCardInfo.BlockSize);        // 每个块的大小; 单位：字节
+        printf("卡容量：%lluG \r\n", ((uint64_t)pCardInfo.BlockSize * pCardInfo.BlockNbr) / 1024 / 1024 / 1024);  // 计算卡的容量; 单位：GB
+    }
+}
 
+// 遍历SD卡根目录
+// 注意: 本函数需要在f_mount()执行后再调用，因为CubeMX生成的FatFs代码, 会在f_mount()函数内对SD卡进行初始化
+void SDListRootDir(void)
+{
+    FRESULT res;
+    DIR dir;
+    FILINFO fno;
+    uint32_t count = 0;
+
+    res = f_mount(&SDFatFS, "0:", 1);          // 挂载文件系统; 参数：文件系统对象、驱动器路径、读写模式(0只读、1读写)
+    if (res != FR_OK) {
+        printf("挂载失败: %d\r\n", res);
+        return;
+    }
+
+    res = f_opendir(&dir, "/");                // 打开根目录, 等价于 "0:/"
+    if (res != FR_OK) {
+        printf("打开根目录失败: %d\r\n", res);
+        return;
+    }
+
+    for (;;) {
+        res = f_readdir(&dir, &fno);           // 逐个读取目录项
+        if (res != FR_OK || fno.fname[0] == 0) break;   // 出错或已读完(空文件名表示结束)
+        if (fno.fname[0] == '.') continue;              // 跳过 . 和 ..
+        if (fno.fattrib & AM_DIR) {
+            printf("[目录] %s\r\n", fno.fname);
+        } else {
+            printf("%-32s %lu B\r\n", fno.fname, (unsigned long)fno.fsize);
+        }
+        count++;
+    }
+    f_closedir(&dir);
+    printf("共 %lu 项\r\n", (unsigned long)count);
+}
 
 /* USER CODE END 0 */
 
@@ -91,11 +151,17 @@ int main(void)
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
+  MX_DMA_Init();
   MX_USART1_UART_Init();
+  MX_SDIO_SD_Init();
+  MX_FATFS_Init();
   /* USER CODE BEGIN 2 */
   fh_stream_set_crc_func(fh_sw_crc32);
+  SDCardInfo(); // 获取SD卡信息
+  SDListRootDir(); // 遍历SD卡根目录
   RingBuff_Init(&Uart1_RingBuff);
-  HAL_UART_Receive_IT(&huart1, &rxbuf_u1, 1);
+  HAL_UART_Receive_IT(&huart1, &rxbuf_u1, 1);  
+  fh_bl_register_upgrade(fh_bl_sd_upgrade_check, fh_bl_sd_upgrade); // 注册SD卡升级源
   fh_bl_boot();
   /* USER CODE END 2 */
 
@@ -128,7 +194,8 @@ void SystemClock_Config(void)
   {
 
   }
-  LL_RCC_PLL_ConfigDomain_SYS(LL_RCC_PLLSOURCE_HSE, LL_RCC_PLLM_DIV_7, 336, LL_RCC_PLLP_DIV_4);
+  LL_RCC_PLL_ConfigDomain_SYS(LL_RCC_PLLSOURCE_HSE, LL_RCC_PLLM_DIV_4, 100, LL_RCC_PLLP_DIV_2);
+  LL_RCC_PLL_ConfigDomain_48M(LL_RCC_PLLSOURCE_HSE, LL_RCC_PLLM_DIV_4, 100, LL_RCC_PLLQ_DIV_5);
   LL_RCC_PLL_Enable();
 
    /* Wait till PLL is ready */
@@ -149,7 +216,7 @@ void SystemClock_Config(void)
   {
 
   }
-  LL_SetSystemCoreClock(96000000);
+  LL_SetSystemCoreClock(100000000);
 
    /* Update the time base */
   if (HAL_InitTick (TICK_INT_PRIORITY) != HAL_OK)

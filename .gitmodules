@@ -1,3 +1,9 @@
+[submodule "fh_bl_sd"]
+	path = fh_bl_sd
+	url = git@github.com:ischenz/fh_bl_sd.git
+[submodule "fh_bootloader"]
+	path = fh_bootloader
+	url = git@github.com:ischenz/fh_bootloader.git
 [submodule "fh_stream"]
 	path = fh_stream
 	url = git@github.com:ischenz/fh_stream.git
