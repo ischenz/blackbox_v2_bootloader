@@ -7,11 +7,16 @@ BlackBox是一个航模黑盒子项目，为了使方便升级，便有了本项
 
 这是一个专为STM32F411CEUx微控制器设计的bootloader，支持通过串口进行固件更新。项目使用STM32CubeMX生成的基础代码，并集成了自定义的fh_stream传输协议、环形缓冲区和bootloader逻辑。
 
+### 注意：
+- 串口波特率使用115200以外的波特率可能乱码
+- 按住按键开机可使用串口升级固件
+- 将.bin固件放入FAT文件系统的TF卡中，命名为firmware.bin，插入TF卡开机即可完成升级，升级后自动删除bin文件，避免重复升级。
+
 ## 硬件规格
 
 - **MCU**: STM32F411CEUx (Cortex-M4, 512K Flash, 128K RAM)
-- **主频**: 96 MHz (HSE → PLL)
-- **串口**: USART1 (PB6/TX, PB7/RX), 波特率 921600, 8N1
+- **主频**: 100 MHz (HSE → PLL)
+- **串口**: USART1 (PB6/TX, PB7/RX), 波特率 115200, 8N1
 - **升级按键**: PB12（低电平触发升级模式）
 
 ## Flash 内存布局

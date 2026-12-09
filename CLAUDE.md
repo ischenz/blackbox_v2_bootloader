@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 项目概述
 
-BlackBox V2 航模黑盒子的 Bootloader，目标芯片 STM32F411CEU6（512KB Flash / 128KB RAM，UFQFPN48）。固件通过 UART1（921600 baud）或 SD 卡升级：写入内部 Flash APP 区 → CRC32 校验 → 跳转 APP。基于 STM32CubeMX（HAL + LL）生成基础代码，工程文件为 `blackbox_v2_bootloader.ioc`。
+BlackBox V2 航模黑盒子的 Bootloader，目标芯片 STM32F411CEU6（512KB Flash / 128KB RAM，UFQFPN48）。固件通过 UART1（115200 baud）或 SD 卡升级：写入内部 Flash APP 区 → CRC32 校验 → 跳转 APP。基于 STM32CubeMX（HAL + LL）生成基础代码，工程文件为 `blackbox_v2_bootloader.ioc`。
 
 代码注释、README 均为中文。上位机工具：https://github.com/LiHuashii/firmware_updater
 
@@ -39,7 +39,7 @@ download.bat                  # Windows 批处理，OpenOCD + CMSIS-DAP 烧录�
 
 1. **读 Info 区**：CRC 或 magic 校验失败则视为无效，`upgrade_flag = 1` 强制升级。
 2. **选择启动方式**（`fh_bl_update_check`，优先级从高到低）：
-   - 按键按下（PB12，`key_Pin`；`fh_key_get_state()` 目前是返回 0 的 stub）
+   - 按键按下（PB12，`key_Pin`，低电平触发；`fh_key_get_state()` 已实现按键读取）
    - Info 区 `upgrade_flag == 1`（APP 侧调用 `set_upgrade_flag(1)` 设置）
    - 自定义回调检测到 SD 卡根目录存在 `firmware.bin` → SD 升级
    - 否则正常跳转 APP
@@ -76,5 +76,5 @@ download.bat                  # Windows 批处理，OpenOCD + CMSIS-DAP 烧录�
 
 - **CubeMX 重新生成**（.ioc，TargetToolchain=CMake）：会覆盖 `Core/`、`cmake/stm32cubemx/`、`Drivers/` 等，仅保留 USER CODE BEGIN/END 标记内的用户代码；自定义代码请放在标记内。新加的用户源码需手动加入根 `CMakeLists.txt` 的 `target_sources`（根 CMakeLists 只生成一次，不会被 CubeMX 覆盖）。
 - **README 已过时**：`fh_bootloader/README.md` 描述的 UART2/STM32F407 与实际代码（UART1/STM32F411）不符，以 `fh_bootloader.h` 中的宏定义为准。
-- USART1 RX 中断优先级 0（最高），921600 baud 逐字节中断接收。
+- USART1 RX 中断优先级 0（最高），115200 baud 逐字节中断接收。
 - 外部晶振 HSE 8MHz（PH0/PH1），SYSCLK 100MHz。
