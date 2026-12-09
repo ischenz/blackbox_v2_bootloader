@@ -80,7 +80,7 @@ void SDCardInfo(void)
         printf("卡版本：%d \r\n", pCardInfo.CardVersion);      // 版本返回：0-CARD_V1、1-CARD_V2
         printf("块数量：%d \r\n", pCardInfo.BlockNbr);         // 可用的块数量
         printf("块大小：%d \r\n", pCardInfo.BlockSize);        // 每个块的大小; 单位：字节
-        printf("卡容量：%lluG \r\n", ((uint64_t)pCardInfo.BlockSize * pCardInfo.BlockNbr) / 1024 / 1024 / 1024);  // 计算卡的容量; 单位：GB
+        printf("卡容量：%lu GB\r\n", (unsigned long)(((uint64_t)pCardInfo.BlockSize * pCardInfo.BlockNbr) / 1024 / 1024 / 1024));  // 计算卡的容量; 单位：GB
     }
 }
 
