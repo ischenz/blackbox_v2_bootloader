@@ -12,7 +12,7 @@
         "USE_HAL_DRIVER",
         "STM32F411xE"
       ],
-      "compilerPath": "C:\\tools\\arm-gnu-toolchain-15.2.rel1-mingw-w64-i686-arm-none-eabi\\bin\\arm-none-eabi-gcc.exe",
+      "compilerPath": "C:\\tools\\arm-gnu-toolchain-15.3.rel1-mingw-w64-x86_64-arm\\bin\\arm-none-eabi-gcc.exe",
       "cStandard": "${default}",
       "cppStandard": "${default}",
       "intelliSenseMode": "windows-gcc-arm"

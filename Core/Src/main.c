@@ -76,10 +76,10 @@ void SDCardInfo(void)
         HAL_SD_GetCardInfo(&hsd, &pCardInfo);                  // 获取 SD 卡的信息
         printf("\r\n");
         printf("*** 获取SD卡信息 *** \r\n");
-        printf("卡类型：%d \r\n", pCardInfo.CardType);         // 类型返回：0-SDSC、1-SDHC/SDXC、3-SECURED
-        printf("卡版本：%d \r\n", pCardInfo.CardVersion);      // 版本返回：0-CARD_V1、1-CARD_V2
-        printf("块数量：%d \r\n", pCardInfo.BlockNbr);         // 可用的块数量
-        printf("块大小：%d \r\n", pCardInfo.BlockSize);        // 每个块的大小; 单位：字节
+        printf("卡类型：%ld \r\n", pCardInfo.CardType);         // 类型返回：0-SDSC、1-SDHC/SDXC、3-SECURED
+        printf("卡版本：%ld \r\n", pCardInfo.CardVersion);      // 版本返回：0-CARD_V1、1-CARD_V2
+        printf("块数量：%ld \r\n", pCardInfo.BlockNbr);         // 可用的块数量
+        printf("块大小：%ld \r\n", pCardInfo.BlockSize);        // 每个块的大小; 单位：字节
         printf("卡容量：%lu GB\r\n", (unsigned long)(((uint64_t)pCardInfo.BlockSize * pCardInfo.BlockNbr) / 1024 / 1024 / 1024));  // 计算卡的容量; 单位：GB
     }
 }
