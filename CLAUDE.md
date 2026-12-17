@@ -35,7 +35,7 @@ download.bat                  # Windows 批处理，OpenOCD + CMSIS-DAP 烧录�
 
 ## 启动与升级流程
 
-`main.c` 初始化（100MHz 时钟、GPIO、DMA、USART1、SDIO、FatFS）后调用 `fh_bl_boot()`（不返回）：
+`main.c` 初始化（96MHz 时钟、GPIO、DMA、USART1、SDIO、FatFS、USB CDC）后调用 `fh_bl_boot()`（不返回）：
 
 1. **读 Info 区**：CRC 或 magic 校验失败则视为无效，`upgrade_flag = 1` 强制升级。
 2. **选择启动方式**（`fh_bl_update_check`，优先级从高到低）：
@@ -67,7 +67,7 @@ download.bat                  # Windows 批处理，OpenOCD + CMSIS-DAP 烧录�
 
 ## 模块结构
 
-- `Core/` + `Drivers/` + `Middlewares/` + `FATFS/` — CubeMX 生成（HAL/LL、USART1 PB6/PB7、SDIO 4bit + DMA、FatFs on SD）。`usart.c` 内含 `printf` 重定向（阻塞 TX 到 UART1）。
+- `Core/` + `Drivers/` + `Middlewares/` + `FATFS/` + `USB_DEVICE/` — CubeMX 生成（HAL/LL、USART1 PB6/PB7、SDIO 4bit + DMA、FatFs on SD、USB CDC on PA11/PA12 + PB10 VBUS 检测）。`usart.c` 内含 `printf` 重定向（阻塞 TX 到 UART1）。
 - `fh_bootloader/`、`fh_bl_sd/`、`fh_stream/` — **git submodule**（github.com/ischenz/*）。修改子模块代码需在子模块内 commit 并在主仓库更新指针；首次 clone 需 `git submodule update --init`。
 - `fh_ringbuff/`、`fh_sw_crc/` — 本仓库内普通目录。
 - `fh_bootloader/fh_bootloader_app.c` — APP 侧使用的接口（设置升级标志），不参与本工程编译。
@@ -77,4 +77,4 @@ download.bat                  # Windows 批处理，OpenOCD + CMSIS-DAP 烧录�
 - **CubeMX 重新生成**（.ioc，TargetToolchain=CMake）：会覆盖 `Core/`、`cmake/stm32cubemx/`、`Drivers/` 等，仅保留 USER CODE BEGIN/END 标记内的用户代码；自定义代码请放在标记内。新加的用户源码需手动加入根 `CMakeLists.txt` 的 `target_sources`（根 CMakeLists 只生成一次，不会被 CubeMX 覆盖）。
 - **README 已过时**：`fh_bootloader/README.md` 描述的 UART2/STM32F407 与实际代码（UART1/STM32F411）不符，以 `fh_bootloader.h` 中的宏定义为准。
 - USART1 RX 中断优先级 0（最高），115200 baud 逐字节中断接收。
-- 外部晶振 HSE 8MHz（PH0/PH1），SYSCLK 100MHz。
+- 外部晶振 HSE 8MHz（PH0/PH1），SYSCLK 96MHz（PLL M=7/N=336/P=4/Q=8，为 USB OTG FS 提供 48MHz 时钟）。

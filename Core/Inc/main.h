@@ -67,6 +67,8 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
+#define USB_VBUS_Pin GPIO_PIN_10
+#define USB_VBUS_GPIO_Port GPIOB
 #define key_Pin GPIO_PIN_12
 #define key_GPIO_Port GPIOB
 
