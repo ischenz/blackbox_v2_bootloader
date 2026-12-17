@@ -3,7 +3,7 @@
 
 #include "main.h"
 
-#define  RINGBUFF_LEN          (256)     //
+#define  RINGBUFF_LEN          (1024)    // 环形缓冲长度: 需大于fh_stream最大帧长262B(1head+1tag+1len+255value+4crc)
 #define  RINGBUFF_OK           1     
 #define  RINGBUFF_ERR          0   
 

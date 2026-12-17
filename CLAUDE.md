@@ -38,13 +38,13 @@ download.bat                  # Windows 批处理，OpenOCD + CMSIS-DAP 烧录�
 `main.c` 初始化（96MHz 时钟、GPIO、DMA、USART1、SDIO、FatFS、USB CDC）后调用 `fh_bl_boot()`（不返回）：
 
 1. **读 Info 区**：CRC 或 magic 校验失败则视为无效，`upgrade_flag = 1` 强制升级。
-2. **选择启动方式**（`fh_bl_update_check`，优先级从高到低）：
-   - 按键按下（PB12，`key_Pin`，低电平触发；`fh_key_get_state()` 已实现按键读取）
-   - Info 区 `upgrade_flag == 1`（APP 侧调用 `set_upgrade_flag(1)` 设置）
-   - 自定义回调检测到 SD 卡根目录存在 `firmware.bin` → SD 升级
-   - 否则正常跳转 APP
-3. **升级路径**（二选一，通过 `fh_bl_register_upgrade(check_cb, exec_cb)` 注册）：
-   - **UART**（默认，`fh_bl_update()`）：擦除 APP 区 → 按包接收 → 逐包 ACK → 收到 CMD 帧后整体 CRC32 校验，失败则擦除重来 → 成功则写 Info 区、延时 1s、跳转 APP。
+2. **选择启动方式**（`fh_bl_update_check`，应用层注册的 `bb_bl_upgrade_check`，按键 PB12 按住开机才进入升级，否则正常跳转 APP）：
+   - SD 卡根目录存在 `firmware.bin` → SD 升级
+   - USB 枚举成功（等 `USBD_STATE_CONFIGURED`，3s 超时；VBUS 检测电路不可用，改用枚举状态判断主机连接）→ USB CDC 升级，超时回退 UART
+   - 否则 → UART 升级
+3. **升级路径**（三选一，通过 `fh_bl_register_upgrade(check_cb, exec_cb)` 注册）：
+   - **UART**（`fh_bl_update_io()` + UART IO 回调）：擦除 APP 区 → 按包接收 → 逐包 ACK → 收到 CMD 帧后整体 CRC32 校验，失败则擦除重来 → 成功则写 Info 区、延时、跳转 APP。
+   - **USB CDC**（`fh_bl_update_io()` + CDC IO 回调）：与 UART 完全相同的 fh_stream 协议与状态机，上位机把 CDC 当 COM 口用；升级前先等 USB 枚举完成（VBUS + `USBD_STATE_CONFIGURED`，3s 超时软重启）；CDC 接收中断把数据拷入 `Cdc_RingBuff`（1024B，ACK 逐包节流防溢出）。
    - **SD 卡**（`fh_bl_sd/`）：FatFs 读 `0:/firmware.bin`，复用同一套固件写入流水线（`fh_bl_firmware_write/finish`），成功后删除固件文件防止重复升级。
 4. **跳转 APP**（`fh_bl_jmp_to_app`）：校验栈顶指针（0x20000000~0x20030000）和 Reset Handler 地址（0x08xxxxxx）→ 关中断、`HAL_DeInit`、清 SysTick/NVIC → `SCB->VTOR = app_addr` → 设置 MSP → 跳转。
 5. 升级失败会 `NVIC_SystemReset()` 软重启。
@@ -63,11 +63,11 @@ download.bat                  # Windows 批处理，OpenOCD + CMSIS-DAP 烧录�
 | `0x01` CMD | 上位机→板 | 固件整体 CRC32 | 传输结束，触发校验 |
 | `0x02` ACK | 板→上位机 | `pack_id` / 结果(0 成功) | 每包应答 |
 
-解析是逐字节喂入的状态机（`fh_stream_unpack`），RX 中断只负责把字节写入 `Uart1_RingBuff`（256B），主循环 `fh_bl_update` 轮询读取。
+解析是逐字节喂入的状态机（`fh_stream_unpack`），RX 中断只负责把字节写入环形缓冲（UART `Uart1_RingBuff` / USB `Cdc_RingBuff`），主循环 `fh_bl_update_io` 通过 read/send 回调轮询读取（UART 与 USB CDC 复用同一状态机）。
 
 ## 模块结构
 
-- `Core/` + `Drivers/` + `Middlewares/` + `FATFS/` + `USB_DEVICE/` — CubeMX 生成（HAL/LL、USART1 PB6/PB7、SDIO 4bit + DMA、FatFs on SD、USB CDC on PA11/PA12 + PB10 VBUS 检测）。`usart.c` 内含 `printf` 重定向（阻塞 TX 到 UART1）。
+- `Core/` + `Drivers/` + `Middlewares/` + `FATFS/` + `USB_DEVICE/` — CubeMX 生成（HAL/LL、USART1 PB6/PB7、SDIO 4bit + DMA、FatFs on SD、USB CDC on PA11/PA12，PB10 原为 VBUS 检测但电路不可用，USB 连接改用枚举状态软件判断）。`usart.c` 内含 `printf` 重定向（阻塞 TX 到 UART1）。
 - `fh_bootloader/`、`fh_bl_sd/`、`fh_stream/` — **git submodule**（github.com/ischenz/*）。修改子模块代码需在子模块内 commit 并在主仓库更新指针；首次 clone 需 `git submodule update --init`。
 - `fh_ringbuff/`、`fh_sw_crc/` — 本仓库内普通目录。
 - `fh_bootloader/fh_bootloader_app.c` — APP 侧使用的接口（设置升级标志），不参与本工程编译。

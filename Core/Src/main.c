@@ -34,6 +34,7 @@
 #include "fh_stream.h"
 #include "fh_sw_crc.h"
 #include "st7789.h"
+#include "usbd_cdc_if.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -56,6 +57,8 @@
 
 /* USER CODE BEGIN PV */
 extern uint8_t rxbuf_u1;
+RingBuff_t Cdc_RingBuff;                 // USB CDC接收环形缓冲, CDC接收中断写入, 升级主循环读取
+extern USBD_HandleTypeDef hUsbDeviceFS;  // USB设备句柄, 用于等待枚举完成
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -180,17 +183,56 @@ static void pre_app_hook(fh_bl_info_t *info)
     HAL_GPIO_WritePin(LCD_BLK_GPIO_Port, LCD_BLK_Pin, GPIO_PIN_SET); 
 }
 
+// USB CDC升级: 读1字节, 返回0读到/非0暂无数据 (fh_bl_update_io 的IO回调)
+static int bb_cdc_read_byte(uint8_t *byte)
+{
+  return (Read_RingBuff(&Cdc_RingBuff, byte) == RINGBUFF_OK) ? 0 : -1;
+}
+
+// USB CDC升级: 发送ACK, 返回0成功/非0失败; CDC发送忙(USBD_BUSY)时轮询等待
+static int bb_cdc_send(uint8_t *data, uint16_t len)
+{
+  uint32_t tick = HAL_GetTick();
+  while (CDC_Transmit_FS(data, len) != USBD_OK) {
+    if (HAL_GetTick() - tick > 100) { // 100ms超时(如USB已拔出)
+      return -1;
+    }
+  }
+  return 0;
+}
+
+// 等待USB枚举完成(主机配置CDC设备), 超时返回-1
+// 等待期间若串口收到数据则立即返回-1回退UART, 避免UART环形缓冲溢出
+static int bb_bl_usb_wait_ready(uint32_t timeout_ms)
+{
+  uint32_t tick = HAL_GetTick();
+  while (HAL_GetTick() - tick < timeout_ms) {
+    if (hUsbDeviceFS.dev_state == USBD_STATE_CONFIGURED) {
+      return 0;
+    }
+    if (Uart1_RingBuff.Lenght > 0) { // 串口有数据, 上位机走的是UART
+      return -1;
+    }
+    HAL_Delay(10);
+  }
+  return -1;
+}
+
 fh_bl_upgrade_type_e bb_bl_upgrade_check(fh_bl_info_t *info)
 {
   if (HAL_GPIO_ReadPin(key_GPIO_Port, key_Pin) == BB_BL_KEY_PRESSED) { // 按住按键开机
     if (FH_BL_UPGRADE_TYPE_SD == fh_bl_sd_upgrade_check(info)) {
+      printf("SD card upgrade detected\r\n");
       return FH_BL_UPGRADE_TYPE_SD;
-    } 
-    //else if (HAL_GPIO_ReadPin(USB_VBUS_GPIO_Port, USB_VBUS_Pin) == GPIO_PIN_SET) {
-    //   return FH_BL_UPGRADE_TYPE_USB_CDC;
-    // } 
+    }
+    // USB检测电路不可用, 改用USB枚举状态判断是否连接主机: 枚举完成(USBD_STATE_CONFIGURED)=主机在线
+    else if (bb_bl_usb_wait_ready(3000) == 0) {
+      printf("USB CDC upgrade detected\r\n");
+      return FH_BL_UPGRADE_TYPE_USB_CDC;
+    }
     else {
-      return FH_BL_UPGRADE_TYPE_UART; //
+      printf("UART upgrade detected\r\n");
+      return FH_BL_UPGRADE_TYPE_UART; // 3秒内未枚举成功, 回退UART升级
     }
   }
   return FH_BL_UPGRADE_TYPE_NONE; // 正常启动
@@ -201,12 +243,16 @@ int bb_bl_upgrade_exe(size_t *app_size, fh_bl_upgrade_type_e upgrade_type)
   switch (upgrade_type)
   {
   case FH_BL_UPGRADE_TYPE_SD:
-    fh_bl_sd_upgrade(app_size);
-    break;
+    return fh_bl_sd_upgrade(app_size);
   case FH_BL_UPGRADE_TYPE_USB_CDC:
-    break;
+    if (bb_bl_usb_wait_ready(3000) != 0) { // 等待USB枚举完成, 超时失败→上层软重启
+      return -1;
+    }
+    // 注意: 不要向CDC发送任何ASCII横幅! 主机用fh_stream状态机解析CDC数据,
+    // 横幅中若含0x55字节(如大写'U')会被误判为帧头, 吞掉后续的ACK帧导致升级失败
+    return fh_bl_update_io(app_size, bb_cdc_read_byte, bb_cdc_send); // 复用与UART完全相同的fh_stream升级状态机
   default:
-    break;
+    return -1;
   }
 }
 
@@ -258,7 +304,8 @@ int main(void)
   SDCardInfo(); // 获取SD卡信息
   SDListRootDir(); // 遍历SD卡根目录
   RingBuff_Init(&Uart1_RingBuff);
-  HAL_UART_Receive_IT(&huart1, &rxbuf_u1, 1);      
+  RingBuff_Init(&Cdc_RingBuff); // USB CDC接收环形缓冲
+  HAL_UART_Receive_IT(&huart1, &rxbuf_u1, 1);
   ST7789_Init();
   fh_bl_register_upgrade(bb_bl_upgrade_check, bb_bl_upgrade_exe); // 注册SD卡升级源
   fh_bl_boot(pre_app_hook); // 跳转APP前会调用pre_app_hook
