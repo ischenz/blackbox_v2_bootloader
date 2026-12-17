@@ -43,7 +43,8 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-
+#define  BB_BL_KEY_PRESSED  GPIO_PIN_SET  // 按键按下状态，GPIO读取到1
+#define  BB_BL_KEY_RELEASED GPIO_PIN_RESET
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -179,6 +180,36 @@ static void pre_app_hook(fh_bl_info_t *info)
     HAL_GPIO_WritePin(LCD_BLK_GPIO_Port, LCD_BLK_Pin, GPIO_PIN_SET); 
 }
 
+fh_bl_upgrade_type_e bb_bl_upgrade_check(fh_bl_info_t *info)
+{
+  if (HAL_GPIO_ReadPin(key_GPIO_Port, key_Pin) == BB_BL_KEY_PRESSED) { // 按住按键开机
+    if (FH_BL_UPGRADE_TYPE_SD == fh_bl_sd_upgrade_check(info)) {
+      return FH_BL_UPGRADE_TYPE_SD;
+    } 
+    //else if (HAL_GPIO_ReadPin(USB_VBUS_GPIO_Port, USB_VBUS_Pin) == GPIO_PIN_SET) {
+    //   return FH_BL_UPGRADE_TYPE_USB_CDC;
+    // } 
+    else {
+      return FH_BL_UPGRADE_TYPE_UART; //
+    }
+  }
+  return FH_BL_UPGRADE_TYPE_NONE; // 正常启动
+}
+
+int bb_bl_upgrade_exe(size_t *app_size, fh_bl_upgrade_type_e upgrade_type)
+{
+  switch (upgrade_type)
+  {
+  case FH_BL_UPGRADE_TYPE_SD:
+    fh_bl_sd_upgrade(app_size);
+    break;
+  case FH_BL_UPGRADE_TYPE_USB_CDC:
+    break;
+  default:
+    break;
+  }
+}
+
 /* USER CODE END 0 */
 
 /**
@@ -229,7 +260,7 @@ int main(void)
   RingBuff_Init(&Uart1_RingBuff);
   HAL_UART_Receive_IT(&huart1, &rxbuf_u1, 1);      
   ST7789_Init();
-  fh_bl_register_upgrade(fh_bl_sd_upgrade_check, fh_bl_sd_upgrade); // 注册SD卡升级源
+  fh_bl_register_upgrade(bb_bl_upgrade_check, bb_bl_upgrade_exe); // 注册SD卡升级源
   fh_bl_boot(pre_app_hook); // 跳转APP前会调用pre_app_hook
   /* USER CODE END 2 */
 
