@@ -123,6 +123,62 @@ void SDListRootDir(void)
     printf("共 %lu 项\r\n", (unsigned long)count);
 }
 
+// 版本号格式化为 "x.y.z" (版本号格式为0x00MMmmpp)
+static void format_version(char *buf, size_t len, uint32_t version)
+{
+    snprintf(buf, len, "v%lu.%lu.%lu",
+             (unsigned long)((version >> 16) & 0xFF),
+             (unsigned long)((version >> 8) & 0xFF),
+             (unsigned long)(version & 0xFF));
+}
+
+// 跳转APP前的用户自定义钩子: 由fh_bl_boot()在APP指针校验通过后、关中断前调用
+// 将fh_bl_hello打印的bootloader信息显示到LCD上
+static void pre_app_hook(fh_bl_info_t *info)
+{
+    char line[40];
+    char ver[12];
+    uint16_t y = 5;
+
+    ST7789_Fill_Color(BLACK); // 清屏
+    ST7789_WriteString(10, y, "=== fh bootloader info ===", Font_7x10, GREEN, BLACK);
+    y += 12;
+
+    format_version(ver, sizeof(ver), info->boot_version);
+    snprintf(line, sizeof(line), "BL  ver : %s", ver);
+    ST7789_WriteString(10, y, line, Font_7x10, WHITE, BLACK);
+    y += 12;
+
+    snprintf(line, sizeof(line), "BL  time: %s", info->boot_build_time);
+    ST7789_WriteString(10, y, line, Font_7x10, WHITE, BLACK);
+    y += 12;
+
+    snprintf(line, sizeof(line), "Upg flag: %lu", (unsigned long)info->upgrade_flag);
+    ST7789_WriteString(10, y, line, Font_7x10, WHITE, BLACK);
+    y += 12;
+
+    snprintf(line, sizeof(line), "App name: %s", info->app_name);
+    ST7789_WriteString(10, y, line, Font_7x10, WHITE, BLACK);
+    y += 12;
+
+    format_version(ver, sizeof(ver), info->app_version);
+    snprintf(line, sizeof(line), "App ver : %s", ver);
+    ST7789_WriteString(10, y, line, Font_7x10, WHITE, BLACK);
+    y += 12;
+
+    snprintf(line, sizeof(line), "App time: %s", info->app_build_time);
+    ST7789_WriteString(10, y, line, Font_7x10, WHITE, BLACK);
+    y += 12;
+
+    snprintf(line, sizeof(line), "App size: %lu B", (unsigned long)info->app_size);
+    ST7789_WriteString(10, y, line, Font_7x10, WHITE, BLACK);
+    y += 12;
+
+    ST7789_WriteString(10, y, "Starting APP...", Font_7x10, YELLOW, BLACK);
+    HAL_Delay(1000); // 停留1秒便于查看, 按需调整
+    HAL_GPIO_WritePin(LCD_BLK_GPIO_Port, LCD_BLK_Pin, GPIO_PIN_SET); 
+}
+
 /* USER CODE END 0 */
 
 /**
@@ -173,11 +229,8 @@ int main(void)
   RingBuff_Init(&Uart1_RingBuff);
   HAL_UART_Receive_IT(&huart1, &rxbuf_u1, 1);      
   ST7789_Init();
-  ST7789_Fill_Color(BLACK);
-  ST7789_WriteString(10, 10, "BlackBox V2.0 Bootloader", Font_7x10, GREEN, BLACK);
-  HAL_Delay(1000);
   fh_bl_register_upgrade(fh_bl_sd_upgrade_check, fh_bl_sd_upgrade); // 注册SD卡升级源
-  fh_bl_boot();
+  fh_bl_boot(pre_app_hook); // 跳转APP前会调用pre_app_hook
   /* USER CODE END 2 */
 
   /* Infinite loop */
