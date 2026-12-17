@@ -21,6 +21,7 @@
 #include "dma.h"
 #include "fatfs.h"
 #include "sdio.h"
+#include "spi.h"
 #include "usart.h"
 #include "usb_device.h"
 #include "gpio.h"
@@ -32,6 +33,7 @@
 #include "fh_bl_sd.h"
 #include "fh_stream.h"
 #include "fh_sw_crc.h"
+#include "st7789.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -163,12 +165,17 @@ int main(void)
   MX_SDIO_SD_Init();
   MX_FATFS_Init();
   MX_USB_DEVICE_Init();
+  MX_SPI1_Init();
   /* USER CODE BEGIN 2 */
   fh_stream_set_crc_func(fh_sw_crc32);
   SDCardInfo(); // 获取SD卡信息
   SDListRootDir(); // 遍历SD卡根目录
   RingBuff_Init(&Uart1_RingBuff);
-  HAL_UART_Receive_IT(&huart1, &rxbuf_u1, 1);  
+  HAL_UART_Receive_IT(&huart1, &rxbuf_u1, 1);      
+  ST7789_Init();
+  ST7789_Fill_Color(BLACK);
+  ST7789_WriteString(10, 10, "BlackBox V2.0 Bootloader", Font_7x10, GREEN, BLACK);
+  HAL_Delay(1000);
   fh_bl_register_upgrade(fh_bl_sd_upgrade_check, fh_bl_sd_upgrade); // 注册SD卡升级源
   fh_bl_boot();
   /* USER CODE END 2 */

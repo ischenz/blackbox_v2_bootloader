@@ -50,6 +50,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     fh_ringbuff/ringbuff.c
     fh_stream/fh_stream.c
     fh_sw_crc/fh_sw_crc.c
+    Drivers/ST7789/st7789.c
+    Drivers/ST7789/fonts.c
     # Add user sources here
 )
 
@@ -60,6 +62,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     fh_ringbuff/
     fh_stream/
     fh_sw_crc/
+    Drivers/ST7789/
     # Add user defined include paths
 )
 
